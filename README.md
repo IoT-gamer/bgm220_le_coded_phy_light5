@@ -35,7 +35,8 @@ The project utilizes specific peripheral configurations to interface with the se
 5. Search for and **Uninstall** the `Legacy Advertiser` component to save flash memory.
 6. **CRITICAL:** Search for and **Install** the `I2CSPM` component. Name it `mikrobus` and configure it as `I2C1` with pin `PD02` as SCL and `PD03` as SDA.
 7. Search for and **Install** the `UARTDRV USART` component.
-8. **CRITICAL:** edit `cmake_gcc/CMakeLists.txt`:
+8. Search for and **Install** the `IO Stream`, `IO Stream: Retarget STDIO`, `IO Stream: STDLIB Configuration` components.
+9. **CRITICAL:** edit `cmake_gcc/CMakeLists.txt`:
     ```cmake
         add_executable(bgm220_le_coded_phy_light5
             ../light5.c
@@ -45,12 +46,12 @@ The project utilizes specific peripheral configurations to interface with the se
         )
     ```
 
-9. Replace the default `app.c` with the `app.c` provided in this repository. Also add the `light5.c` and `light5.h` files from this repository.
-10. Plug the Mikroe Light 5 Click board into the mikrobus header pins on the BGM220.
-11. Build the project and flash the binary to the BGM220.
-12. **Optional:** Use [Serial Monitor](https://marketplace.visualstudio.com/items?itemName=ms-vscode.vscode-serial-monitor) vscode entension to view status and light values.
-13. Disconnect USB and power the BGM22O with **regulated** 3.3V supply connected to VMCU and GND pins.
-14. **Optional:** Confirm broadcasting with NRF Connect on Android phone that supports Coded PHY.
+10. Replace the default `app.c` with the `app.c` provided in this repository. Also add the `light5.c` and `light5.h` files from this repository.
+11. Plug the Mikroe Light 5 Click board into the mikrobus header pins on the BGM220.
+12. Build the project and flash the binary to the BGM220.
+13. **Optional:** Use [Serial Monitor](https://marketplace.visualstudio.com/items?itemName=ms-vscode.vscode-serial-monitor) vscode entension to view status and light values.
+14. Disconnect USB and power the BGM22O with **regulated** 3.3V supply connected to VMCU and GND pins.
+15. **Optional:** Confirm broadcasting with NRF Connect on Android phone that supports Coded PHY.
 
 
 ## 📡 Custom Advertising Payload
