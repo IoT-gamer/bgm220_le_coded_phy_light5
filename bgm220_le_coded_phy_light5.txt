@@ -1,0 +1,969 @@
+This file is a merged representation of a subset of the codebase, containing specifically included files, combined into a single document by Repomix.
+
+================================================================
+File Summary
+================================================================
+
+Purpose:
+--------
+This file contains a packed representation of a subset of the repository's contents that is considered the most important context.
+It is designed to be easily consumable by AI systems for analysis, code review,
+or other automated processes.
+
+File Format:
+------------
+The content is organized as follows:
+1. This summary section
+2. Repository information
+3. Directory structure
+4. Repository files (if enabled)
+5. Multiple file entries, each consisting of:
+  a. A separator line (================)
+  b. The file path (File: path/to/file)
+  c. Another separator line
+  d. The full contents of the file
+  e. A blank line
+
+Usage Guidelines:
+-----------------
+- This file should be treated as read-only. Any changes should be made to the
+  original repository files, not this packed version.
+- When processing this file, use the file path to distinguish
+  between different files in the repository.
+- Be aware that this file may contain sensitive information. Handle it with
+  the same level of security as you would the original repository.
+
+Notes:
+------
+- Some files may have been excluded based on .gitignore rules and Repomix's configuration
+- Binary files are not included in this packed representation. Please refer to the Repository Structure section for a complete list of file paths, including binary files
+- Only files matching these patterns are included: app.c, light5.h, light5.c, cmake_gcc/CMakeLists.txt
+- Files matching patterns in .gitignore are excluded
+- Files matching default ignore patterns are excluded
+- Files are sorted by Git change count (files with more changes are at the bottom)
+
+
+================================================================
+Directory Structure
+================================================================
+cmake_gcc/
+  CMakeLists.txt
+app.c
+light5.c
+light5.h
+
+================================================================
+Files
+================================================================
+
+================
+File: cmake_gcc/CMakeLists.txt
+================
+# Define minimal required version of CMake.
+cmake_minimum_required(VERSION "3.25")
+
+# Project definition
+project(
+	bgm220_le_coded_phy_light5
+	VERSION 1.0
+	LANGUAGES C CXX ASM
+)
+
+# Include the definition of the slc_bgm220_le_coded_phy_light5 target,
+# which contains the content of the SLC project
+include(bgm220_le_coded_phy_light5.cmake)
+
+add_executable(bgm220_le_coded_phy_light5
+    ../light5.c
+)
+
+target_include_directories(bgm220_le_coded_phy_light5 PUBLIC
+    # Add additional include paths here
+)
+
+target_compile_definitions(bgm220_le_coded_phy_light5 PUBLIC
+    # Add additional macros here
+)
+
+target_compile_options(bgm220_le_coded_phy_light5 PUBLIC
+    # Set additional compiler flags here
+)
+
+target_link_options(bgm220_le_coded_phy_light5 PUBLIC
+    # Set additional linker flags here
+    "-u_printf_float"
+)
+
+# Link with the content defined in the SLC project
+target_link_libraries(bgm220_le_coded_phy_light5 PRIVATE
+    slc
+)
+
+# Include managed project content if available
+include(bgm220_le_coded_phy_light5_project.cmake OPTIONAL RESULT_VARIABLE managed_project)
+if(managed_project)
+    message(STATUS "Using managed project content from ${managed_project}")
+endif()
+
+# Force the gcc linker command
+set_target_properties(bgm220_le_coded_phy_light5 PROPERTIES LINKER_LANGUAGE C)
+
+# Create .bin, .hex and .s37 artifacts after building the project
+add_custom_command(TARGET bgm220_le_coded_phy_light5
+    POST_BUILD
+    COMMAND ${CMAKE_OBJCOPY} ${OBJCOPY_SREC_CMD} "$<TARGET_FILE:bgm220_le_coded_phy_light5>" "$<TARGET_FILE_DIR:bgm220_le_coded_phy_light5>/$<TARGET_FILE_BASE_NAME:bgm220_le_coded_phy_light5>.s37"
+    COMMAND ${CMAKE_OBJCOPY} ${OBJCOPY_IHEX_CMD} "$<TARGET_FILE:bgm220_le_coded_phy_light5>" "$<TARGET_FILE_DIR:bgm220_le_coded_phy_light5>/$<TARGET_FILE_BASE_NAME:bgm220_le_coded_phy_light5>.hex"
+    COMMAND ${CMAKE_OBJCOPY} ${OBJCOPY_BIN_CMD}  "$<TARGET_FILE:bgm220_le_coded_phy_light5>" "$<TARGET_FILE_DIR:bgm220_le_coded_phy_light5>/$<TARGET_FILE_BASE_NAME:bgm220_le_coded_phy_light5>.bin" 
+)
+
+# Run post-build pipeline to perform additional post-processing
+if(post_build_command)
+add_custom_command(TARGET bgm220_le_coded_phy_light5
+    POST_BUILD
+    WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR}/..
+    COMMAND ${post_build_command}
+)
+endif()
+
+================
+File: app.c
+================
+/***************************************************************************//**
+ * @file
+ * @brief Core application logic.
+ *******************************************************************************
+ * # License
+ * <b>Copyright 2024 Silicon Laboratories Inc. www.silabs.com</b>
+ *******************************************************************************
+ *
+ * SPDX-License-Identifier: Zlib
+ *
+ * The licensor of this software is Silicon Laboratories Inc.
+ *
+ * This software is provided 'as-is', without any express or implied
+ * warranty. In no event will the authors be held liable for any damages
+ * arising from the use of this software.
+ *
+ * Permission is granted to anyone to use this software for any purpose,
+ * including commercial applications, and to alter it and redistribute it
+ * freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software
+ *    in a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ * 3. This notice may not be removed or altered from any source distribution.
+ *
+ ******************************************************************************/
+#include "sl_bt_api.h"
+#include "sl_main_init.h"
+#include "app_assert.h"
+#include "app.h"
+#include "em_gpio.h"
+#include "sl_i2cspm_instances.h"
+#include "light5.h"
+#include "sl_sleeptimer.h"
+// #include "app_log.h"
+#include <stdio.h> 
+#include <string.h> 
+
+// The advertising set handle allocated from Bluetooth stack.
+static uint8_t advertising_set_handle = 0xff;
+
+// Light 5 Click instance
+static light5_t light5;
+
+// Sleeptimer handle for sensor readings
+static sl_sleeptimer_timer_handle_t sensor_timer;
+
+// Construct our Custom Advertising Payload
+// Total Length: 24 bytes
+static uint8_t adv_data[24] = {
+    // 1. Flags AD type (Length 2, Type 0x01, Data 0x06 - Gen. Discoverable, no BR/EDR)
+    0x02, 0x01, 0x06,
+    
+    // 2. Complete Local Name AD type (Length 8, Type 0x09, Data "L5_NODE")
+    0x08, 0x09, 'L', '5', '_', 'N', 'O', 'D', 'E',
+    
+    // 3. Manufacturer Specific Data AD type
+    0x0B, // Length of this segment (1 byte type + 2 byte Company ID + 4 byte lux + 4 byte wideband)
+    0xFF, // AD type (0xFF = Manufacturer Specific)
+    0x47, 0x00, // Company ID (0x0047 = Silicon Labs, little-endian)
+    
+    // Placeholder for float values (Little-endian layout)
+    0x00, 0x00, 0x00, 0x00, // Byte index 16-19: Lux
+    0x00, 0x00, 0x00, 0x00  // Byte index 20-23: Wide Band
+};
+
+// Timer callback runs in interrupt context. 
+// We use external signals to safely defer execution to the main BLE event loop.
+static void sensor_timer_callback(sl_sleeptimer_timer_handle_t *handle, void *data)
+{
+    (void)handle;
+    (void)data;
+    // Send external signal '1' to the Bluetooth stack
+    sl_bt_external_signal(1); 
+}
+
+// Application Init.
+void app_init(void)
+{
+    printf("Application Init - LE Coded PHY Broadcaster\r\n");
+    // app_log_info("Application Init - LE Coded PHY Broadcaster" APP_LOG_NL);
+
+    light5.slave_address = LIGHT5_DEVICE_ADDRESS_1; 
+    
+    if (LIGHT5_ERROR == light5_check_communication(&light5)) {
+        printf("Communication error! Check I2C wiring.\r\n");
+        // app_log_error("Communication error! Check I2C wiring." APP_LOG_NL);
+    } else {
+        printf("Light 5 Sensor found.\r\n");
+        // app_log_info("Light 5 Sensor found." APP_LOG_NL);
+        light5_default_cfg(&light5);
+    }
+}
+
+// Application Process Action.
+void app_process_action(void)
+{
+    // Empty. Sensor reading handled by sleep timer and external signal.
+}
+
+/**************************************************************************//**
+ * Bluetooth stack event handler.
+ * This overrides the default weak implementation.
+ *
+ * @param[in] evt Event coming from the Bluetooth stack.
+ *****************************************************************************/
+void sl_bt_on_event(sl_bt_msg_t *evt)
+{
+  sl_status_t sc;
+
+  switch (SL_BT_MSG_ID(evt->header)) {
+    case sl_bt_evt_system_boot_id:
+      // Create an advertising set.
+      sc = sl_bt_advertiser_create_set(&advertising_set_handle);
+      app_assert_status(sc);
+
+      // Set advertising PHY to LE Coded (125k) using the Extended Advertiser API
+      sc = sl_bt_extended_advertiser_set_phy(advertising_set_handle, 
+                                             sl_bt_gap_phy_coded, 
+                                             sl_bt_gap_phy_coded);
+      app_assert_status(sc);
+
+      // Set advertising interval to 100ms.
+      sc = sl_bt_advertiser_set_timing(
+        advertising_set_handle,
+        160, 
+        160, 
+        0,   
+        0);  
+      app_assert_status(sc);
+
+      // Set the initial custom payload data (Updated 3-argument signature)
+      sc = sl_bt_extended_advertiser_set_data(advertising_set_handle,
+                                              sizeof(adv_data),
+                                              adv_data);
+      app_assert_status(sc);
+
+      // Start Extended Advertising (Non-Connectable)
+      sc = sl_bt_extended_advertiser_start(advertising_set_handle,
+                                           sl_bt_extended_advertiser_non_connectable,
+                                           0);
+      app_assert_status(sc);
+
+      printf("Started LE Coded PHY Broadcasting...\r\n");
+      // app_log_info("Started LE Coded PHY Broadcasting..." APP_LOG_NL);
+
+      // Start the periodic sleep timer to trigger every 1000 ms
+      sc = sl_sleeptimer_start_periodic_timer_ms(&sensor_timer,
+                                                 1000,
+                                                 sensor_timer_callback,
+                                                 NULL,
+                                                 0,
+                                                 0);
+      app_assert_status(sc);
+      break;
+
+    // -------------------------------
+    // Catch the external signal sent by the timer interrupt
+    case sl_bt_evt_system_external_signal_id:
+      if (evt->data.evt_system_external_signal.extsignals & 1) {
+          light5_data_t light_data;
+          
+          if (LIGHT5_OK == light5_read_data(&light5, &light_data)) {
+              printf("Broadcasting - Light: %.1f lux | Wide Band: %.1f uW/cm2\r\n", 
+                     light_data.lux, light_data.wide_band);
+              // char log_buffer[64];
+              // sprintf(log_buffer, "Broadcasting - Light: %.1f lux | Wide Band: %.1f uW/cm2\r\n", light_data.lux, light_data.wide_band);
+              // app_log_debug("%s", log_buffer);
+
+              // Inject the IEEE-754 float bytes
+              memcpy(&adv_data[16], &light_data.lux, sizeof(float));
+              memcpy(&adv_data[20], &light_data.wide_band, sizeof(float));
+
+              // Update the active extended advertisement data (Updated 3-argument signature)
+              sl_bt_extended_advertiser_set_data(advertising_set_handle,
+                                                 sizeof(adv_data),
+                                                 adv_data);
+          } else {
+              printf("Error reading sensor data.\r\n");
+              // app_log_error("Error reading sensor data." APP_LOG_NL);
+          }
+      }
+      break;
+
+    case sl_bt_evt_connection_opened_id:
+    case sl_bt_evt_connection_closed_id:
+      break;
+
+    default:
+      break;
+  }
+}
+
+================
+File: light5.c
+================
+/****************************************************************************
+** Copyright (C) 2026 MikroElektronika d.o.o.
+** Contact: https://www.mikroe.com/contact
+**
+** Permission is hereby granted, free of charge, to any person obtaining a copy
+** of this software and associated documentation files (the "Software"), to deal
+** in the Software without restriction, including without limitation the rights
+** to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+** copies of the Software, and to permit persons to whom the Software is
+** furnished to do so, subject to the following conditions:
+** The above copyright notice and this permission notice shall be
+** included in all copies or substantial portions of the Software.
+**
+** THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+** EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+** OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+** IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+** DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT
+** OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
+**  USE OR OTHER DEALINGS IN THE SOFTWARE.
+****************************************************************************/
+
+/*!
+ * @file light5.c
+ * @brief Light 5 Click Driver.
+ */
+
+#include "light5.h"
+#include "sl_i2cspm_instances.h" 
+#include <stddef.h>
+
+err_t light5_default_cfg ( light5_t *ctx ) 
+{
+    err_t error_flag = LIGHT5_OK;
+    
+    if ( LIGHT5_ERROR == light5_check_communication ( ctx ) )
+    {
+        return LIGHT5_ERROR;
+    }
+    error_flag |= light5_write_reg ( ctx, LIGHT5_REG_CONFIG_0, LIGHT5_CONFIG_0_QWAKE_DIS | 
+                                                               LIGHT5_CONFIG_0_RANGE_AUTO | 
+                                                               LIGHT5_CONFIG_0_CONV_50MS | 
+                                                               LIGHT5_CONFIG_0_OP_MODE_CONTINUOUS | 
+                                                               LIGHT5_CONFIG_0_LATCH_EN | 
+                                                               LIGHT5_CONFIG_0_INT_POL_LOW | 
+                                                               LIGHT5_CONFIG_0_FAULT_COUNT_1 );
+    error_flag |= light5_write_reg ( ctx, LIGHT5_REG_CONFIG_1, LIGHT5_CONFIG_1_RESERVED | 
+                                                               LIGHT5_CONFIG_1_THRESHOLD_CH0 | 
+                                                               LIGHT5_CONFIG_1_INT_DIR_OUTPUT | 
+                                                               LIGHT5_CONFIG_1_INT_CFG_EVERY_4_CONV | 
+                                                               LIGHT5_CONFIG_1_I2C_BURST_ENABLE );
+
+    return error_flag;
+}
+
+// Silicon Labs Implementation of light5_write_reg
+err_t light5_write_reg ( light5_t *ctx, uint8_t reg, uint16_t data_in )
+{
+    I2C_TransferSeq_TypeDef seq;
+    I2C_TransferReturn_TypeDef ret;
+    uint8_t data_buf[3];
+
+    data_buf[0] = reg;
+    data_buf[1] = (uint8_t)((data_in >> 8) & 0xFF);
+    data_buf[2] = (uint8_t)(data_in & 0xFF);
+
+    seq.addr  = ctx->slave_address << 1; // SiLabs expects 8-bit shifted address
+    seq.flags = I2C_FLAG_WRITE;
+    seq.buf[0].data = data_buf;
+    seq.buf[0].len  = 3;
+
+    ret = I2CSPM_Transfer(sl_i2cspm_mikrobus, &seq);
+
+    return (ret == i2cTransferDone) ? LIGHT5_OK : LIGHT5_ERROR;
+}
+
+// Silicon Labs Implementation of light5_read_regs
+err_t light5_read_regs ( light5_t *ctx, uint8_t reg, uint16_t *data_out, uint8_t len ) 
+{
+    I2C_TransferSeq_TypeDef seq;
+    I2C_TransferReturn_TypeDef ret;
+    uint8_t data_buf[36] = {0};
+
+    if ((len > 18) || (NULL == data_out)) {
+        return LIGHT5_ERROR;
+    }
+
+    seq.addr  = ctx->slave_address << 1;
+    seq.flags = I2C_FLAG_WRITE_READ;
+    seq.buf[0].data = &reg;
+    seq.buf[0].len  = 1;
+    seq.buf[1].data = data_buf;
+    seq.buf[1].len  = len * 2;
+
+    ret = I2CSPM_Transfer(sl_i2cspm_mikrobus, &seq);
+
+    if (ret == i2cTransferDone) {
+        for (uint8_t cnt = 0; cnt < len; cnt++) {
+            data_out[cnt] = ((uint16_t)data_buf[cnt * 2] << 8) | data_buf[(cnt * 2) + 1];
+        }
+        return LIGHT5_OK;
+    }
+    return LIGHT5_ERROR;
+}
+
+// Returns the logic state of PB3
+uint8_t light5_get_int_pin ( light5_t *ctx )
+{
+    return (uint8_t)GPIO_PinInGet(ctx->int_port, ctx->int_pin);
+}
+
+err_t light5_read_reg ( light5_t *ctx, uint8_t reg, uint16_t *data_out )
+{
+    // Calls the SiLabs-ported read_regs function with a length of 1
+    return light5_read_regs( ctx, reg, data_out, 1 );
+}
+
+err_t light5_check_communication ( light5_t *ctx )
+{
+    uint16_t device_id = 0;
+    if ( LIGHT5_OK == light5_read_reg ( ctx, LIGHT5_REG_DEVICE_ID, &device_id ) )
+    {
+        if ( LIGHT5_DEVICE_ID == device_id )
+        {
+            return LIGHT5_OK;
+        }
+    }
+    return LIGHT5_ERROR;
+}
+
+err_t light5_read_raw_data ( light5_t *ctx, uint8_t ch_sel, light5_raw_data_t *data_out )
+{
+    uint16_t reg_data[ 2 ] = { 0 };
+    err_t error_flag = light5_read_regs ( ctx, LIGHT5_REG_CH0_EXP_RESMSB + ( ch_sel * 2 ), reg_data, 2 );
+    if ( LIGHT5_OK == error_flag )
+    {
+        data_out->exponent = ( uint8_t ) ( ( reg_data[ 0 ] >> 12 ) & 0x0F );
+        data_out->mantissa = ( ( uint32_t ) ( reg_data[ 0 ] & 0x0FFF ) << 8 ) | ( ( reg_data[ 1 ] >> 8 ) & 0xFF );
+        data_out->counter = ( uint8_t ) ( ( reg_data[ 1 ] >> 4 ) & 0x0F );
+        data_out->crc = ( uint8_t ) ( reg_data[ 1 ] & 0x0F );
+    }
+    return error_flag;
+}
+
+err_t light5_read_adc_data ( light5_t *ctx, light5_adc_data_t *data_out )
+{
+    uint16_t reg_data[ 4 ] = { 0 };
+    light5_raw_data_t ch_data[ 2 ];
+    err_t error_flag = light5_read_regs ( ctx, LIGHT5_REG_CH0_EXP_RESMSB, reg_data, 4 );
+    for ( uint8_t ch_sel = LIGHT5_CHANNEL_0; ch_sel <= LIGHT5_CHANNEL_1; ch_sel++ )
+    {
+        ch_data[ ch_sel ].exponent = ( uint8_t ) ( ( reg_data[ ch_sel * 2 ] >> 12 ) & 0x0F );
+        ch_data[ ch_sel ].mantissa = ( ( uint32_t ) ( reg_data[ ch_sel * 2 ] & 0x0FFF ) << 8 ) | 
+                                     ( ( reg_data[ ( ch_sel * 2 ) + 1 ] >> 8 ) & 0xFF );
+        ch_data[ ch_sel ].counter = ( uint8_t ) ( ( reg_data[ ( ch_sel * 2 ) + 1 ] >> 4 ) & 0x0F );
+        ch_data[ ch_sel ].crc = ( uint8_t ) ( reg_data[ ( ch_sel * 2 ) + 1 ] & 0x0F );
+    }
+    if ( LIGHT5_OK == error_flag )
+    {
+        data_out->ch0 = ch_data[ 0 ].mantissa << ch_data[ 0 ].exponent;
+        data_out->ch1 = ch_data[ 1 ].mantissa << ch_data[ 1 ].exponent;
+    }
+    return error_flag;
+}
+
+err_t light5_read_data ( light5_t *ctx, light5_data_t *data_out )
+{
+    light5_adc_data_t adc_data;
+    err_t error_flag = light5_read_adc_data ( ctx, &adc_data );
+    if ( LIGHT5_OK == error_flag )
+    {
+        data_out->lux = ( adc_data.ch0 * LIGHT5_COEF_LUX );
+        data_out->wide_band = ( adc_data.ch1 * LIGHT5_COEF_UW_CM2 );
+    }
+    return error_flag;
+}
+
+// ------------------------------------------------------------------------- END
+
+================
+File: light5.h
+================
+/****************************************************************************
+** Copyright (C) 2026 MikroElektronika d.o.o.
+** Contact: https://www.mikroe.com/contact
+**
+** Permission is hereby granted, free of charge, to any person obtaining a copy
+** of this software and associated documentation files (the "Software"), to deal
+** in the Software without restriction, including without limitation the rights
+** to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+** copies of the Software, and to permit persons to whom the Software is
+** furnished to do so, subject to the following conditions:
+** The above copyright notice and this permission notice shall be
+** included in all copies or substantial portions of the Software.
+**
+** THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+** EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+** OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+** IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+** DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT
+** OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
+**  USE OR OTHER DEALINGS IN THE SOFTWARE.
+****************************************************************************/
+
+/*!
+ * @file light5.h
+ * @brief This file contains API for Light 5 Click Driver.
+ */
+
+#ifndef LIGHT5_H
+#define LIGHT5_H
+
+#ifdef __cplusplus
+extern "C"{
+#endif
+
+/**
+ * Any initialization code needed for MCU to function properly.
+ * Do not remove this line or clock might not be set correctly.
+ */
+#ifdef PREINIT_SUPPORTED
+#include "preinit.h"
+#endif
+
+#ifdef MikroCCoreVersion
+    #if MikroCCoreVersion >= 1
+        #include "delays.h"
+    #endif
+#endif
+
+#include <stdint.h>
+#include "em_gpio.h"
+#include "sl_i2cspm.h"
+
+typedef int32_t err_t;
+
+/*!
+ * @addtogroup light5 Light 5 Click Driver
+ * @brief API for configuring and manipulating Light 5 Click driver.
+ * @{
+ */
+
+/**
+ * @defgroup light5_reg Light 5 Registers List
+ * @brief List of registers of Light 5 Click driver.
+ */
+
+/**
+ * @addtogroup light5_reg
+ * @{
+ */
+
+/**
+ * @brief Light 5 register map.
+ * @details Specified register map of Light 5 Click driver.
+ */
+#define LIGHT5_REG_CH0_EXP_RESMSB               0x00
+#define LIGHT5_REG_CH0_RESLSB_CNT_CRC           0x01
+#define LIGHT5_REG_CH1_EXP_RES_MSB              0x02
+#define LIGHT5_REG_CH1_RESLSB_CNT_CRC           0x03
+#define LIGHT5_REG_FIFO_CH0_EXP_RES_MSB         0x04
+#define LIGHT5_REG_FIFO_CH0_RESLSB_CNT_CRC      0x05
+#define LIGHT5_REG_FIFO_CH1_EXP_RES_MSB         0x06
+#define LIGHT5_REG_FIFO_CH1_RESLSB_CNT_CRC      0x07
+#define LIGHT5_REG_THLD_EXP_RES_L               0x08
+#define LIGHT5_REG_THLD_EXP_RES_H               0x09
+#define LIGHT5_REG_CONFIG_0                     0x0A
+#define LIGHT5_REG_CONFIG_1                     0x0B
+#define LIGHT5_REG_STATUS                       0x0C
+#define LIGHT5_REG_DEVICE_ID                    0x11
+
+/*! @} */ // light5_reg
+
+/**
+ * @defgroup light5_set Light 5 Registers Settings
+ * @brief Settings for registers of Light 5 Click driver.
+ */
+
+/**
+ * @addtogroup light5_set
+ * @{
+ */
+
+/**
+ * @brief Light 5 CONFIG_0 register setting.
+ * @details Specified setting for CONFIG_0 register of Light 5 Click driver.
+ */
+#define LIGHT5_CONFIG_0_QWAKE_DIS               0x0000
+#define LIGHT5_CONFIG_0_QWAKE_EN                0x8000
+#define LIGHT5_CONFIG_0_QWAKE_MASK              0x8000
+#define LIGHT5_CONFIG_0_RANGE_0_613KLUX         0x0000
+#define LIGHT5_CONFIG_0_RANGE_1_2KLUX           0x0400
+#define LIGHT5_CONFIG_0_RANGE_2_5KLUX           0x0800
+#define LIGHT5_CONFIG_0_RANGE_4_9KLUX           0x0C00
+#define LIGHT5_CONFIG_0_RANGE_9_8KLUX           0x1000
+#define LIGHT5_CONFIG_0_RANGE_19_6KLUX          0x1400
+#define LIGHT5_CONFIG_0_RANGE_39_3KLUX          0x1800
+#define LIGHT5_CONFIG_0_RANGE_78_5KLUX          0x1C00
+#define LIGHT5_CONFIG_0_RANGE_157KLUX           0x2000
+#define LIGHT5_CONFIG_0_RANGE_AUTO              0x3000
+#define LIGHT5_CONFIG_0_RANGE_MASK              0x3C00
+#define LIGHT5_CONFIG_0_CONV_600US              0x0000
+#define LIGHT5_CONFIG_0_CONV_1MS                0x0040
+#define LIGHT5_CONFIG_0_CONV_1_8MS              0x0080
+#define LIGHT5_CONFIG_0_CONV_3_4MS              0x00C0
+#define LIGHT5_CONFIG_0_CONV_6_5MS              0x0100
+#define LIGHT5_CONFIG_0_CONV_12_7MS             0x0140
+#define LIGHT5_CONFIG_0_CONV_25MS               0x0180
+#define LIGHT5_CONFIG_0_CONV_50MS               0x01C0
+#define LIGHT5_CONFIG_0_CONV_100MS              0x0200
+#define LIGHT5_CONFIG_0_CONV_200MS              0x0240
+#define LIGHT5_CONFIG_0_CONV_400MS              0x0280
+#define LIGHT5_CONFIG_0_CONV_800MS              0x02C0
+#define LIGHT5_CONFIG_0_CONV_MASK               0x03C0
+#define LIGHT5_CONFIG_0_OP_MODE_PD              0x0000
+#define LIGHT5_CONFIG_0_OP_MODE_F_ONESHOT       0x0010
+#define LIGHT5_CONFIG_0_OP_MODE_ONESHOT         0x0020
+#define LIGHT5_CONFIG_0_OP_MODE_CONTINUOUS      0x0030
+#define LIGHT5_CONFIG_0_OP_MODE_MASK            0x0030
+#define LIGHT5_CONFIG_0_LATCH_DIS               0x0000
+#define LIGHT5_CONFIG_0_LATCH_EN                0x0008
+#define LIGHT5_CONFIG_0_LATCH_MASK              0x0008
+#define LIGHT5_CONFIG_0_INT_POL_LOW             0x0000
+#define LIGHT5_CONFIG_0_INT_POL_HIGH            0x0004
+#define LIGHT5_CONFIG_0_INT_POL_MASK            0x0004
+#define LIGHT5_CONFIG_0_FAULT_COUNT_1           0x0000
+#define LIGHT5_CONFIG_0_FAULT_COUNT_2           0x0001
+#define LIGHT5_CONFIG_0_FAULT_COUNT_4           0x0002
+#define LIGHT5_CONFIG_0_FAULT_COUNT_8           0x0003
+#define LIGHT5_CONFIG_0_FAULT_COUNT_MASK        0x0003
+
+/**
+ * @brief Light 5 CONFIG_1 register setting.
+ * @details Specified setting for CONFIG_1 register of Light 5 Click driver.
+ */
+#define LIGHT5_CONFIG_1_RESERVED                0x8000
+#define LIGHT5_CONFIG_1_THRESHOLD_CH0           0x0000
+#define LIGHT5_CONFIG_1_THRESHOLD_CH1           0x0020
+#define LIGHT5_CONFIG_1_THRESHOLD_MASK          0x0020
+#define LIGHT5_CONFIG_1_INT_DIR_INPUT           0x0000
+#define LIGHT5_CONFIG_1_INT_DIR_OUTPUT          0x0010
+#define LIGHT5_CONFIG_1_INT_DIR_MASK            0x0010
+#define LIGHT5_CONFIG_1_INT_CFG_SMBUS_ALR       0x0000
+#define LIGHT5_CONFIG_1_INT_CFG_EVERY_CONV      0x0004
+#define LIGHT5_CONFIG_1_INT_CFG_EVERY_2_CONV    0x0008
+#define LIGHT5_CONFIG_1_INT_CFG_EVERY_4_CONV    0x000C
+#define LIGHT5_CONFIG_1_INT_CFG_MASK            0x000C
+#define LIGHT5_CONFIG_1_I2C_BURST_DISABLE       0x0000
+#define LIGHT5_CONFIG_1_I2C_BURST_ENABLE        0x0001
+#define LIGHT5_CONFIG_1_I2C_BURST_MASK          0x0001
+
+/**
+ * @brief Light 5 STATUS register setting.
+ * @details Specified setting for STATUS register of Light 5 Click driver.
+ */
+#define LIGHT5_STATUS_OVERLOAD_FLAG             0x0008
+#define LIGHT5_STATUS_CONVERSION_READY_FLAG     0x0004
+#define LIGHT5_STATUS_FLAG_H                    0x0002
+#define LIGHT5_STATUS_FLAG_L                    0x0001
+
+/**
+ * @brief Light 5 device ID value.
+ * @details Specified device ID value of Light 5 Click driver.
+ */
+#define LIGHT5_DEVICE_ID                        0x0221
+
+/**
+ * @brief Light 5 channel number selection values.
+ * @details Specified channel number selection values of Light 5 Click driver.
+ */
+#define LIGHT5_CHANNEL_0                        0x00
+#define LIGHT5_CHANNEL_1                        0x01
+
+/**
+ * @brief Light 5 lux and color calculations.
+ * @details Specified lux and color calculations of Light 5 Click driver.
+ */
+#define LIGHT5_COEF_LUX                         0.000585
+#define LIGHT5_COEF_UW_CM2                      0.0001923
+
+/**
+ * @brief Light 5 device address setting.
+ * @details Specified setting for device slave address selection of
+ * Light 5 Click driver.
+ */
+#define LIGHT5_DEVICE_ADDRESS_0                 0x44
+#define LIGHT5_DEVICE_ADDRESS_1                 0x45
+
+/*! @} */ // light5_set
+
+/**
+ * @defgroup light5_map Light 5 MikroBUS Map
+ * @brief MikroBUS pin mapping of Light 5 Click driver.
+ */
+
+/**
+ * @addtogroup light5_map
+ * @{
+ */
+
+/**
+ * @brief MikroBUS pin mapping.
+ * @details Mapping pins of Light 5 Click to the selected MikroBUS.
+ */
+#define LIGHT5_MAP_MIKROBUS( cfg, mikrobus ) \
+    cfg.scl = MIKROBUS( mikrobus, MIKROBUS_SCL ); \
+    cfg.sda = MIKROBUS( mikrobus, MIKROBUS_SDA ); \
+    cfg.int_pin = MIKROBUS( mikrobus, MIKROBUS_INT )
+
+/*! @} */ // light5_map
+/*! @} */ // light5
+
+/**
+ * @brief Light 5 Click channel data object.
+ * @details Channel data object definition of Light 5 Click driver.
+ */
+typedef struct
+{
+    uint8_t exponent;           /**< 4-bit exponent data which determines the full-scale range. */
+    uint32_t mantissa;          /**< 20-bit mantissa data. */
+    uint8_t counter;            /**< 4-bit sample counter. */
+    uint8_t crc;                /**< 4-bit CRC. */
+    
+} light5_raw_data_t;
+
+/**
+ * @brief Light 5 Click data object.
+ * @details Data object definition of Light 5 Click driver.
+ */
+typedef struct
+{
+    uint32_t ch0;               /**< CH0 (Lux) ADC data counts. */
+    uint32_t ch1;               /**< CH1 (Wide Band) ADC data counts. */
+    
+} light5_adc_data_t;
+
+/**
+ * @brief Light 5 Click data object.
+ * @details Data object definition of Light 5 Click driver.
+ */
+typedef struct
+{
+    float lux;                  /**< Lux data counts. */
+    float wide_band;            /**< Wide Band data counts. */
+    
+} light5_data_t;
+
+/**
+ * @brief Light 5 Click context object.
+ * @details Context object definition of Light 5 Click driver.
+ */
+typedef struct
+{
+    GPIO_Port_TypeDef int_port;   // Silicon Labs GPIO Port type
+    uint8_t           int_pin;    // Pin number
+    uint8_t           slave_address;     /**< Device slave address (used for I2C driver). */
+} light5_t;
+
+/**
+ * @brief Light 5 Click return value data.
+ * @details Predefined enum values for driver return values.
+ */
+typedef enum
+{
+    LIGHT5_OK = 0,
+    LIGHT5_ERROR = -1
+
+} light5_return_value_t;
+
+/*!
+ * @addtogroup light5 Light 5 Click Driver
+ * @brief API for configuring and manipulating Light 5 Click driver.
+ * @{
+ */
+
+// /**
+//  * @brief Light 5 configuration object setup function.
+//  * @details This function initializes Click configuration structure to initial
+//  * values.
+//  * @param[out] cfg : Click configuration structure.
+//  * See #light5_cfg_t object definition for detailed explanation.
+//  * @return Nothing.
+//  * @note The all used pins will be set to unconnected state.
+//  */
+// void light5_cfg_setup ( light5_cfg_t *cfg );
+
+// /**
+//  * @brief Light 5 initialization function.
+//  * @details This function initializes all necessary pins and peripherals used
+//  * for this Click board.
+//  * @param[out] ctx : Click context object.
+//  * See #light5_t object definition for detailed explanation.
+//  * @param[in] cfg : Click configuration structure.
+//  * See #light5_cfg_t object definition for detailed explanation.
+//  * @return @li @c  0 - Success,
+//  *         @li @c -1 - Error.
+//  * See #err_t definition for detailed explanation.
+//  * @note None.
+//  */
+// err_t light5_init ( light5_t *ctx, light5_cfg_t *cfg );
+
+/**
+ * @brief Light 5 default configuration function.
+ * @details This function executes a default configuration of Light 5
+ * Click board.
+ * @param[in] ctx : Click context object.
+ * See #light5_t object definition for detailed explanation.
+ * @return @li @c  0 - Success,
+ *         @li @c -1 - Error.
+ * See #err_t definition for detailed explanation.
+ * @note This function can consist any necessary configuration or setting to put
+ * device into operating mode.
+ */
+err_t light5_default_cfg ( light5_t *ctx );
+
+/**
+ * @brief Light 5 write reg function.
+ * @details This function writes a desired data to the selected register by using I2C serial interface.
+ * @param[in] ctx : Click context object.
+ * See #light5_t object definition for detailed explanation.
+ * @param[in] reg : Register address.
+ * @param[in] data_in : Data to be written.
+ * @return @li @c  0 - Success,
+ *         @li @c -1 - Error.
+ * See #err_t definition for detailed explanation.
+ * @note None.
+ */
+err_t light5_write_reg ( light5_t *ctx, uint8_t reg, uint16_t data_in );
+
+/**
+ * @brief Light 5 read reg function.
+ * @details This function reads data from the selected register by using I2C serial interface.
+ * @param[in] ctx : Click context object.
+ * See #light5_t object definition for detailed explanation.
+ * @param[in] reg : Register address.
+ * @param[out] data_out : Output read data.
+ * @return @li @c  0 - Success,
+ *         @li @c -1 - Error.
+ * See #err_t definition for detailed explanation.
+ * @note None.
+ */
+err_t light5_read_reg ( light5_t *ctx, uint8_t reg, uint16_t *data_out );
+
+/**
+ * @brief Light 5 read regs function.
+ * @details This function reads a desired number of data words starting from
+ * the selected register by using I2C serial interface.
+ * @param[in] ctx : Click context object.
+ * See #light5_t object definition for detailed explanation.
+ * @param[in] reg : Start register address.
+ * @param[out] data_out : Output read data.
+ * @param[in] len : Number of data words to be read.
+ * @return @li @c  0 - Success,
+ *         @li @c -1 - Error.
+ * See #err_t definition for detailed explanation.
+ * @note None.
+ */
+err_t light5_read_regs ( light5_t *ctx, uint8_t reg, uint16_t *data_out, uint8_t len );
+
+/**
+ * @brief Light 5 get int pin function.
+ * @details This function returns the INT pin logic state.
+ * @param[in] ctx : Click context object.
+ * See #light5_t object definition for detailed explanation.
+ * @return Pin logic state.
+ * @note None.
+ */
+uint8_t light5_get_int_pin ( light5_t *ctx );
+
+/**
+ * @brief Light 5 check communication function.
+ * @details This function checks the communication by reading and verifying the device ID.
+ * @param[in] ctx : Click context object.
+ * See #light5_t object definition for detailed explanation.
+ * @return @li @c  0 - Success,
+ *         @li @c -1 - Error.
+ * See #err_t definition for detailed explanation.
+ * @note None.
+ */
+err_t light5_check_communication ( light5_t *ctx );
+
+/**
+ * @brief Light 5 read raw data function.
+ * @details This function reads the selected channel raw data.
+ * @param[in] ctx : Click context object.
+ * See #light5_t object definition for detailed explanation.
+ * @param[in] ch_sel : Channel selection number.
+ * @param[out] data_out : RAW channel data read.
+ * See #light5_raw_data_t object definition for detailed explanation.
+ * @return @li @c  0 - Success,
+ *         @li @c -1 - Error.
+ * See #err_t definition for detailed explanation.
+ * @note None.
+ */
+err_t light5_read_raw_data ( light5_t *ctx, uint8_t ch_sel, light5_raw_data_t *data_out );
+
+/**
+ * @brief Light 5 read adc data function.
+ * @details This function reads the ADC counts measurement of all channels.
+ * @param[in] ctx : Click context object.
+ * See #light5_t object definition for detailed explanation.
+ * @param[out] data_out : ADC counts measurement of all channels.
+ * See #light5_adc_data_t object definition for detailed explanation.
+ * @return @li @c  0 - Success,
+ *         @li @c -1 - Error.
+ * See #err_t definition for detailed explanation.
+ * @note None.
+ */
+err_t light5_read_adc_data ( light5_t *ctx, light5_adc_data_t *data_out );
+
+/**
+ * @brief Light 5 read data function.
+ * @details This function reads the light intensity in lux and wide band measurement in uW/cm2.
+ * @param[in] ctx : Click context object.
+ * See #light5_t object definition for detailed explanation.
+ * @param[out] data_out : Data measurement of all channels.
+ * See #light5_data_t object definition for detailed explanation.
+ * @return @li @c  0 - Success,
+ *         @li @c -1 - Error.
+ * See #err_t definition for detailed explanation.
+ * @note None.
+ */
+err_t light5_read_data ( light5_t *ctx, light5_data_t *data_out );
+
+#ifdef __cplusplus
+}
+#endif
+#endif // LIGHT5_H
+
+/*! @} */ // light5
+
+// ------------------------------------------------------------------------ END
+
+
+
+
+
+================================================================
+End of Codebase
+================================================================
