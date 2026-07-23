@@ -13,6 +13,7 @@ To run this project, you will need the following hardware:
 
 ## 💻 Software Requirements
 * **IDE:** [Simplicity Studio 6](https://www.silabs.com/software-and-tools/simplicity-studio?tab=overview) & [Simplicity Studio for VS Code Extension](https://marketplace.visualstudio.com/items?itemName=SiLabs.siliconLabsSupportExtension)
+* **Optional:** Use Serial Monitor vscode entension to view status and light values.
 
 ## ✨ Key Features
 * **Extended Advertising:** Utilizes the BLE Extended Advertiser API for non-connectable broadcasting.
@@ -29,14 +30,19 @@ The project utilizes specific peripheral configurations to interface with the se
 
 ## 🔨 Project Setup
 1. Create a new "Bluetooth - SoC-Empty" project in Simplicity Studio 6.
-2. Open the `.slcp` project configuration file.
-3. Navigate to **Software Components**.
-4. **CRITICAL:** Search for and **Install** the `Extended Advertiser` component.
-5. Search for and **Uninstall** the `Legacy Advertiser` component to save flash memory.
-6. **CRITICAL:** Search for and **Install** the `I2CSPM` component. Name it `mikrobus` and configure it as `I2C1` with pin `PD02` as SCL and `PD03` as SDA.
-7. Search for and **Install** the `UARTDRV USART` component.
-8. Search for and **Install** the `IO Stream`, `IO Stream: Retarget STDIO`, `IO Stream: STDLIB Configuration` components.
-9. **CRITICAL:** edit `cmake_gcc/CMakeLists.txt`:
+2. Replace the default `app.c` with the `app.c` provided in this repository.
+3. Add the `light5.c` and `light5.h` files from this repository.
+4. Ensure your `.slcp` project file includes the following software components:
+    * **Bluetooth > LE Controller > Features with Commands and Events > Extended Advertising**
+    * **Platform > Driver > I2C > I2CSPM > mikrobus > I2C1 > SCL: PD02, SDA: PD03**
+    * **Platform > Driver > UART > ARTDRV USART**
+    * **Services > IO Stream > IO Stream***
+    * **Services > IO Stream > IO Stream: Retarget STDIO**
+    * **Services > IO Stream > IO Stream: STDLIB Configuration**
+
+    note: you can uninstall **Legacy Advertiser** to save flash memory
+
+5. Edit `cmake_gcc/CMakeLists.txt`:
     ```cmake
         add_executable(bgm220_le_coded_phy_light5
             ../light5.c
@@ -46,28 +52,34 @@ The project utilizes specific peripheral configurations to interface with the se
         )
     ```
 
-10. Replace the default `app.c` with the `app.c` provided in this repository. Also add the `light5.c` and `light5.h` files from this repository.
-11. Plug the Mikroe Light 5 Click board into the mikrobus header pins on the BGM220.
-12. Build the project and flash the binary to the BGM220.
-13. **Optional:** Use [Serial Monitor](https://marketplace.visualstudio.com/items?itemName=ms-vscode.vscode-serial-monitor) vscode entension to view status and light values.
-14. Disconnect USB and power the BGM22O with **regulated** 3.3V supply connected to VMCU and GND pins.
-15. **Optional:** Confirm broadcasting with NRF Connect on Android phone that supports Coded PHY.
+6. Build the project and flash the binary to the BGM220.
+7. **Optional:** Use Serial Monitor vscode entension to view status and light values.
+6. Disconnect USB and power the BGM22O with **regulated** 3.3V supply connected to VMCU and GND pins.
+7. **Optional:** Confirm broadcasting with NRF Connect on Android phone that supports Coded PHY.
 
 
 ## 📡 Custom Advertising Payload
 The device broadcasts a custom 24-byte advertising payload containing the local name and manufacturer-specific data (Lux and Wide Band measurements).
 
 
-| Byte Index            | Length            | Type          | Description   | Data/Value |
-|-----------------------|-------------------|---------------|---------------|------------|
-| 0-2      | 2 bytes  | `0x01` (Flags)  | Discoverability mode | `0x06` (General Discoverable, BR/EDR not supported) |
-|3-11 | 8 bytes | `0x09` (Local Name) | Complete Local Name | "L5_NODE"  |
-|12 | 11 bytes| `0xFF` (Manufacturer) | Length of the manufacturer segment | `0x0B` |
-| 14-15 | 2 bytes | N/A |Company ID (Silicon Labs) | `0x47` `0x00` (Little-endian) |
-| 16-19 | 4 bytes | N/A | Ambient Light Measurement | IEEE-754 Float (Lux)  |  
-| 20-23 | 4 bytes | N/A | Wide Band Measurement | IEEE-754 Float (µW/cm²)  |  
+| Byte Index            | Size           | Description   | Value |
+|-----------------------|---------------|------------|-------|
+| **0-2**      | **3 bytes**  | **Flags AD Structure**  | |
+| 0	| 1 byte	| Length of Flags segment |	`0x02` |
+| 1	| 1 byte |	AD Type: Flags	| `0x01` |
+| 2	| 1 byte	| Flags Data (Gen. Discoverable) |	`0x06` |
+| **3–11**	| **9 bytes**	| **Local Name AD Structure** | |
+| 3	| 1 byte	| Length of Local Name segment	| `0x08` |
+| 4	| 1 byte	| AD Type: Complete Local Name	| `0x09` |
+| 5–11 | 7 bytes | Local Name String | `"L5_NODE"` |
+| **12–23** |	**12 bytes**	| **Manufacturer Specific Data** | |
+| 12 | 1 byte | Length of Manufacturer segment | `0x0B` (11 bytes following) |
+| 13 |	1 byte	| AD Type: Manufacturer Specific |	`0xFF` | 
+| 14–15 | 2 bytes | Company ID (Silicon Labs) | `0x47`, `0x00` (Little-endian)  |
+| 16-19 | 4 bytes | Ambient Light Measurement (Lux) | IEEE-754 Float |  
+| 20-23 | 4 bytes | Wide Band Measurement (µW/cm²) | IEEE-754 Float  |  
 
 ## 📜 Licenses and Attributions
-* **Application Code:** Copyright 2024 Silicon Laboratories Inc. Released under the Zlib License.  
+* **Simplicity Studio 6 code:** Copyright 2025 Silicon Laboratories Inc. Released under the Zlib License.  
 * **Sensor Driver ([`light5.c` / `light5.h`](https://github.com/MikroElektronika/mikrosdk_click_v2/tree/2daa9277e10bc2b58bcd289406f8160047941076/clicks/light5)):** Copyright (C) 2026 MikroElektronika d.o.o. Released under this [License](https://github.com/MikroElektronika/mikrosdk_click_v2/blob/2daa9277e10bc2b58bcd289406f8160047941076/LICENSE.md). 
 * The repository as a whole is distributed under the MIT License  
